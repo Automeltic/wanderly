@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Pace {
+  RELAXED
+  MODERATE
+  INTENSE
+}
+
+enum ItineraryStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ActivityCategory {
+  ATTRACTION
+  FOOD
+  TRANSPORT
+  ACCOMMODATION
+  EVENT
+}
+
+enum CollaboratorRole {
+  VIEWER
+  EDITOR
+  ADMIN
+}
+
+enum ReservationType {
+  HOTEL
+  FLIGHT
+  CAR
+  ACTIVITY
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name")
+  avatarUrl    String?  @map("avatar_url")
+  authProvider String   @default("local") @map("auth_provider")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  itineraries  Itinerary[]
+  bookmarks    Bookmark[]
+  collaborators Collaborator[]
+
+  @@map("users")
+}
+
+model Itinerary {
+  id          String          @id @default(uuid()) @db.Uuid
+  ownerId     String          @map("owner_id") @db.Uuid
+  title       String
+  destination String
+  startDate   DateTime        @map("start_date")
+  endDate     DateTime        @map("end_date")
+  budget      Decimal         @default(0) @db.Decimal(12, 2)
+  pace        Pace            @default(MODERATE)
+  interests   String[]
+  status      ItineraryStatus @default(DRAFT)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  days          Day[]
+  collaborators Collaborator[]
+  reservations  Reservation[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([destination])
+  @@map("itineraries")
+}
+
+model Day {
+  id          String   @id @default(uuid()) @db.Uuid
+  itineraryId String   @map("itinerary_id") @db.Uuid
+  dayNumber   Int      @map("day_number")
+  date        DateTime
+  notes       String?
+
+  itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([itineraryId])
+  @@unique([itineraryId, dayNumber])
+  @@map("days")
+}
+
+model Place {
+  id            String  @id @default(uuid()) @db.Uuid
+  name          String
+  address       String
+  latitude      Float
+  longitude     Float
+  googlePlaceId String? @unique @map("google_place_id")
+  category      String?
+  rating        Float?
+  imageUrl      String? @map("image_url")
+
+  activities Activity[]
+  bookmarks  Bookmark[]
+
+  @@index([googlePlaceId])
+  @@index([name])
+  @@index([latitude, longitude])
+  @@map("places")
+}
+
+model Activity {
+  id          String           @id @default(uuid()) @db.Uuid
+  dayId       String           @map("day_id") @db.Uuid
+  placeId     String?          @map("place_id") @db.Uuid
+  title       String
+  description String?
+  startTime   DateTime         @map("start_time")
+  endTime     DateTime         @map("end_time")
+  cost        Decimal          @default(0) @db.Decimal(12, 2)
+  category    ActivityCategory
+  isHiddenGem Boolean          @default(false) @map("is_hidden_gem")
+  sortOrder   Int              @default(0) @map("sort_order")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  day   Day    @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  place Place? @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  bookmarks Bookmark[]
+
+  @@index([dayId])
+  @@index([placeId])
+  @@index([category])
+  @@map("activities")
+}
+
+model Bookmark {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  placeId    String?  @map("place_id") @db.Uuid
+  activityId String?  @map("activity_id") @db.Uuid
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  place    Place?    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  activity Activity? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([placeId])
+  @@index([activityId])
+  @@map("bookmarks")
+}
+
+model Collaborator {
+  itineraryId String           @map("itinerary_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  role        CollaboratorRole @default(VIEWER)
+  joinedAt    DateTime         @default(now()) @map("joined_at")
+
+  itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([itineraryId, userId])
+  @@index([userId])
+  @@map("collaborators")
+}
+
+model Reservation {
+  id             String          @id @default(uuid()) @db.Uuid
+  itineraryId    String          @map("itinerary_id") @db.Uuid
+  type           ReservationType
+  provider       String
+  externalId     String?         @map("external_id")
+  confirmationCode String?       @map("confirmation_code")
+  startDatetime  DateTime        @map("start_datetime")
+  endDatetime    DateTime        @map("end_datetime")
+  cost           Decimal         @default(0) @db.Decimal(12, 2)
+  details        Json            @default("{}")
+
+  itinerary Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+
+  @@index([itineraryId])
+  @@index([type])
+  @@map("reservations")
+}
